@@ -15,7 +15,7 @@ sudo make install
 ```c
 #include <errno.h>
 
-#define LIB_SOCK_IMPL
+#define SO_SOCK_IMPL
 #include <so/sock.h>
 
 #define HOST "0.0.0.0"

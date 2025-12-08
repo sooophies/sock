@@ -1,5 +1,5 @@
-#ifndef LIB_SOCK_H
-#define LIB_SOCK_H
+#ifndef _SO_SOCK_H
+#define _SO_SOCK_H
 
 #include <stdbool.h>
 #include <openssl/ssl.h>
@@ -59,15 +59,15 @@ struct sock {
 };
 
 sock_t *sock_init(void);
-void sock_cleanup(sock_t *sock);
-void sock_set_ext(sock_t *sock, void *ext);
-void sock_on_global(sock_t *sock, sock_global_fn_t fn);
-sock_err_t sock_bind(sock_t *sock, char *hostname, int port, sock_host_t *hosts, int hosts_len);
-sock_err_t sock_listen(sock_t *sock);
-sock_err_t sock_bind_listen(sock_t *sock, char *hostname, int port);
-void sock_close(sock_t *sock);
+void sock_cleanup(sock_t *self);
+void sock_set_ext(sock_t *self, void *ext);
+void sock_on_global(sock_t *self, sock_global_fn_t fn);
+sock_err_t sock_bind(sock_t *self, char *hostname, int port, sock_host_t *hosts, int hosts_len);
+sock_err_t sock_listen(sock_t *self);
+sock_err_t sock_bind_listen(sock_t *self, char *hostname, int port);
+void sock_close(sock_t *self);
 
-#ifdef LIB_SOCK_IMPL
+#ifdef SO_SOCK_IMPL
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,8 +84,8 @@ void sock_close(sock_t *sock);
 #define SOCK_SERVER_POLL_TIME 100
 
 sock_t *sock_init(void) {
-  sock_t *sock = (sock_t *) malloc(sizeof(sock_t));
-  *sock = (sock_t) {
+  sock_t *self= (sock_t *) malloc(sizeof(sock_t));
+  *self = (sock_t) {
     .binds = NULL,
     .binds_len = 0,
     .quit = false,
@@ -93,32 +93,32 @@ sock_t *sock_init(void) {
     .fn = NULL,
     .ext = NULL,
   };
-  return sock;
+  return self;
 }
 
-void sock_cleanup(sock_t *sock) {
-  if (sock->binds != NULL) {
-    for (size_t i = 0; i < sock->binds_len; i++) {
-      for (size_t j = 0; j < sock->binds[i].hosts_len; j++) {
-        if (sock->binds[i].hosts[j].ssl_ctx != NULL) {
-          SSL_CTX_free(sock->binds[i].hosts[j].ssl_ctx);
+void sock_cleanup(sock_t *self) {
+  if (self->binds != NULL) {
+    for (size_t i = 0; i < self->binds_len; i++) {
+      for (size_t j = 0; j < self->binds[i].hosts_len; j++) {
+        if (self->binds[i].hosts[j].ssl_ctx != NULL) {
+          SSL_CTX_free(self->binds[i].hosts[j].ssl_ctx);
         }
       }
     }
-    free(sock->binds);
+    free(self->binds);
   }
-  if (sock->ssl_ctx != NULL) {
-    SSL_CTX_free(sock->ssl_ctx);
+  if (self->ssl_ctx != NULL) {
+    SSL_CTX_free(self->ssl_ctx);
   }
-  free(sock);
+  free(self);
 }
 
-void sock_set_ext(sock_t *sock, void *ext) {
-  sock->ext = ext;
+void sock_set_ext(sock_t *self, void *ext) {
+  self->ext = ext;
 }
 
-void sock_on_global(sock_t *sock, sock_global_fn_t fn) {
-  sock->fn = fn;
+void sock_on_global(sock_t *self, sock_global_fn_t fn) {
+  self->fn = fn;
 }
 
 ssize_t sock_read(sock_conn_t *conn, char *buffer, size_t len) {
@@ -187,26 +187,26 @@ void *_sock_client_handle(void *ptr) {
 }
 
 void *_sock_server_handle(void *ptr) {
-  sock_t *sock = (sock_t *) ptr;
-  struct pollfd fds[sock->binds_len];
-  for (size_t i = 0; i < sock->binds_len; i++) {
-    fds[i].fd = sock->binds[i].sockfd;
+  sock_t *self = (sock_t *) ptr;
+  struct pollfd fds[self->binds_len];
+  for (size_t i = 0; i < self->binds_len; i++) {
+    fds[i].fd = self->binds[i].sockfd;
     fds[i].events = POLLIN | POLLPRI;
   }
-  while (!sock->quit) {
+  while (!self->quit) {
     struct timespec sleep_req, sleep_rem;
     sleep_req.tv_sec = 0;
     sleep_req.tv_nsec = SOCK_SERVER_SLEEP_TIME;
     nanosleep(&sleep_req, &sleep_rem);
-    if (poll(fds, sock->binds_len, SOCK_SERVER_POLL_TIME)) {
-      for (size_t i = 0; i < sock->binds_len; i++) {
+    if (poll(fds, self->binds_len, SOCK_SERVER_POLL_TIME)) {
+      for (size_t i = 0; i < self->binds_len; i++) {
         if (fds[i].revents & POLLIN) {
           sock_conn_t *conn = (sock_conn_t *) malloc(sizeof(sock_conn_t));
           conn->addr_len = sizeof(conn->addr);
-          conn->sockfd = accept(sock->binds[i].sockfd, &conn->addr, (socklen_t *) &conn->addr_len);
-          conn->curr_bind = &sock->binds[i];
+          conn->sockfd = accept(self->binds[i].sockfd, &conn->addr, (socklen_t *) &conn->addr_len);
+          conn->curr_bind = &self->binds[i];
           conn->ssl = NULL;
-          conn->sock = sock;
+          conn->sock = self;
           if (conn->sockfd <= 0) {
             free(conn);
           }
@@ -244,9 +244,9 @@ int _sock_tls_sni_callback(SSL *ssl, int *al, void *arg) {
   return SSL_TLSEXT_ERR_NOACK;
 }
 
-sock_err_t sock_bind(sock_t *sock, char *hostname, int port, sock_host_t *hosts, int hosts_len) {
-  sock->binds = (sock_bind_t *) realloc(sock->binds, sizeof(sock_bind_t) * (sock->binds_len + 1));
-  sock_bind_t *sock_bind = &sock->binds[sock->binds_len];
+sock_err_t sock_bind(sock_t *self, char *hostname, int port, sock_host_t *hosts, int hosts_len) {
+  self->binds = (sock_bind_t *) realloc(self->binds, sizeof(sock_bind_t) * (self->binds_len + 1));
+  sock_bind_t *sock_bind = &self->binds[self->binds_len];
   sock_bind->sockfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   sock_bind->port = port;
   if (sock_bind->sockfd <= 0) {
@@ -289,37 +289,37 @@ sock_err_t sock_bind(sock_t *sock, char *hostname, int port, sock_host_t *hosts,
   }
   sock_bind->hosts = hosts;
   sock_bind->hosts_len = hosts_len;
-  sock->binds_len++;
+  self->binds_len++;
   return SOCK_ERR_OK;
 }
 
-sock_err_t sock_listen(sock_t *sock) {
+sock_err_t sock_listen(sock_t *self) {
   signal(SIGPIPE, SIG_IGN);
   const SSL_METHOD *method = TLS_server_method();
-  sock->ssl_ctx = SSL_CTX_new(method);
-  if (!sock->ssl_ctx) {
+  self->ssl_ctx = SSL_CTX_new(method);
+  if (!self->ssl_ctx) {
     return SOCK_ERR_NO_SSL_CONTEXT;
   }
-  SSL_CTX_set_tlsext_servername_callback(sock->ssl_ctx, _sock_tls_sni_callback);
-  pthread_create(&sock->thread, 0, _sock_server_handle, (void *) sock);
+  SSL_CTX_set_tlsext_servername_callback(self->ssl_ctx, _sock_tls_sni_callback);
+  pthread_create(&self->thread, 0, _sock_server_handle, (void *) self);
   return SOCK_ERR_OK;
 }
 
-sock_err_t sock_bind_listen(sock_t *sock, char *hostname, int port) {
-  sock_err_t err = sock_bind(sock, hostname, port, NULL, 0);
+sock_err_t sock_bind_listen(sock_t *self, char *hostname, int port) {
+  sock_err_t err = sock_bind(self, hostname, port, NULL, 0);
   if (err != SOCK_ERR_OK) {
     return err;
   }
-  return sock_listen(sock);
+  return sock_listen(self);
 }
 
-void sock_close(sock_t *sock) {
-  sock->quit = true;
-  pthread_join(sock->thread, NULL);
-  for (size_t i = 0; i < sock->binds_len; i++) {
-    close(sock->binds[i].sockfd);
+void sock_close(sock_t *self) {
+  self->quit = true;
+  pthread_join(self->thread, NULL);
+  for (size_t i = 0; i < self->binds_len; i++) {
+    close(self->binds[i].sockfd);
   }
 }
 
-#endif /* LIB_SOCK_IMPL */
-#endif /* LIB_SOCK_H */
+#endif // SO_SOCK_IMPL
+#endif // _SO_SOCK_H
