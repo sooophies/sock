@@ -1,10 +1,32 @@
+/*
+ * Copyright (C) 2026 Sophie Sitzler
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// @file sock.h
+
 #ifndef _SO_SOCK_H
 #define _SO_SOCK_H
 
 #include <stdbool.h>
-#include <openssl/ssl.h>
 #include <sys/socket.h>
 
+// @include <openssl/ssl.h>
+#include <openssl/ssl.h>
+
+// @enum sock_err_t
 typedef enum {
   SOCK_ERR_OK                  =  0,
   SOCK_ERR_NO_SOCKET           =  1,
@@ -20,8 +42,11 @@ typedef enum {
   SOCK_ERR__COUNT
 } sock_err_t;
 
+// @type sock_t
+// @groupdef sock_t
 typedef struct sock sock_t;
 
+// @struct sock_host_t
 typedef struct {
   char *hostname;
   char *certificate;
@@ -29,6 +54,7 @@ typedef struct {
   SSL_CTX *ssl_ctx;
 } sock_host_t;
 
+// @struct sock_bind_t
 typedef struct {
   int sockfd;
   sock_host_t *hosts;
@@ -36,6 +62,8 @@ typedef struct {
   int port;
 } sock_bind_t;
 
+// @struct sock_conn_t
+// @groupdef sock_conn_t
 typedef struct {
   int sockfd;
   struct sockaddr addr;
@@ -46,8 +74,11 @@ typedef struct {
   sock_t *sock;
 } sock_conn_t;
 
+// @type sock_global_fn_t
 typedef sock_err_t (*sock_global_fn_t)(sock_t *, sock_conn_t *);
 
+// @struct sock
+// @group sock_t
 struct sock {
   sock_bind_t *binds;
   size_t binds_len;
@@ -58,14 +89,45 @@ struct sock {
   void *ext;
 };
 
+// @func sock_init
+// @group sock_t
 sock_t *sock_init(void);
+
+// @func sock_cleanup
+// @group sock_t
 void sock_cleanup(sock_t *self);
+
+// @func sock_set_ext
+// @group sock_t
 void sock_set_ext(sock_t *self, void *ext);
+
+// @func sock_on_global
+// @group sock-t
 void sock_on_global(sock_t *self, sock_global_fn_t fn);
+
+// @func sock_bind
+// @group sock_t
 sock_err_t sock_bind(sock_t *self, char *hostname, int port, sock_host_t *hosts, int hosts_len);
+
+// @func sock_listen
+// @group sock_t
 sock_err_t sock_listen(sock_t *self);
+
+// @func sock_bind_listen
+// @group sock_t
 sock_err_t sock_bind_listen(sock_t *self, char *hostname, int port);
+
+// @func sock_close
+// @group sock_t
 void sock_close(sock_t *self);
+
+// @func sock_conn_read
+// @group sock_conn_t
+ssize_t sock_conn_read(sock_conn_t *conn, char *buffer, size_t len);
+
+// @func sock_conn_write
+// @group sock_conn_t
+ssize_t sock_conn_write(sock_conn_t *conn, char *buffer, size_t len);
 
 #ifdef SO_SOCK_IMPL
 
@@ -79,8 +141,16 @@ void sock_close(sock_t *self);
 #include <errno.h>
 #include <signal.h>
 
+// @macro SOCK_SERVER_BACKLOG
+// @internal
 #define SOCK_SERVER_BACKLOG 5
+
+// @macro SOCK_SERVER_SLEEP_TIME
+// @internal
 #define SOCK_SERVER_SLEEP_TIME 100000000
+
+// @macro SOCK_SERVER_POLL_TIME
+// @internal
 #define SOCK_SERVER_POLL_TIME 100
 
 sock_t *sock_init(void) {
@@ -121,20 +191,22 @@ void sock_on_global(sock_t *self, sock_global_fn_t fn) {
   self->fn = fn;
 }
 
-ssize_t sock_read(sock_conn_t *conn, char *buffer, size_t len) {
+ssize_t sock_conn_read(sock_conn_t *conn, char *buffer, size_t len) {
   if (conn->ssl != NULL) {
     return SSL_read(conn->ssl, buffer, len);
   }
   return read(conn->sockfd, buffer, len);
 }
 
-ssize_t sock_write(sock_conn_t *conn, char *buffer, size_t len) {
+ssize_t sock_conn_write(sock_conn_t *conn, char *buffer, size_t len) {
   if (conn->ssl != NULL) {
     return SSL_write(conn->ssl, buffer, len);
   }
   return write(conn->sockfd, buffer, len);
 }
 
+// @func _sock_client_handle
+// @internal
 void *_sock_client_handle(void *ptr) {
   if (!ptr) {
     pthread_exit(0);
@@ -186,6 +258,8 @@ void *_sock_client_handle(void *ptr) {
   pthread_exit(0);
 }
 
+// @func _sock_server_handle
+// @internal
 void *_sock_server_handle(void *ptr) {
   sock_t *self = (sock_t *) ptr;
   struct pollfd fds[self->binds_len];
@@ -225,6 +299,8 @@ void *_sock_server_handle(void *ptr) {
   pthread_exit(0);
 }
 
+// @func _sock_tls_sni_callback
+// @internal
 int _sock_tls_sni_callback(SSL *ssl, int *al, void *arg) {
   (void) al;
   sock_conn_t *conn = (sock_conn_t *) arg;
