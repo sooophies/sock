@@ -153,6 +153,7 @@ ssize_t sock_conn_write(sock_conn_t *conn, char *buffer, size_t len);
 // @internal
 #define SOCK_SERVER_POLL_TIME 100
 
+// @impl sock_init
 sock_t *sock_init(void) {
   sock_t *self= (sock_t *) malloc(sizeof(sock_t));
   *self = (sock_t) {
@@ -166,6 +167,7 @@ sock_t *sock_init(void) {
   return self;
 }
 
+// @impl sock_cleanup
 void sock_cleanup(sock_t *self) {
   if (self->binds != NULL) {
     for (size_t i = 0; i < self->binds_len; i++) {
@@ -183,14 +185,17 @@ void sock_cleanup(sock_t *self) {
   free(self);
 }
 
+// @impl sock_set_ext
 void sock_set_ext(sock_t *self, void *ext) {
   self->ext = ext;
 }
 
+// @impl sock_on_global
 void sock_on_global(sock_t *self, sock_global_fn_t fn) {
   self->fn = fn;
 }
 
+// @impl sock_conn_read
 ssize_t sock_conn_read(sock_conn_t *conn, char *buffer, size_t len) {
   if (conn->ssl != NULL) {
     return SSL_read(conn->ssl, buffer, len);
@@ -198,6 +203,7 @@ ssize_t sock_conn_read(sock_conn_t *conn, char *buffer, size_t len) {
   return read(conn->sockfd, buffer, len);
 }
 
+// @impl sock_conn_write
 ssize_t sock_conn_write(sock_conn_t *conn, char *buffer, size_t len) {
   if (conn->ssl != NULL) {
     return SSL_write(conn->ssl, buffer, len);
@@ -320,6 +326,7 @@ int _sock_tls_sni_callback(SSL *ssl, int *al, void *arg) {
   return SSL_TLSEXT_ERR_NOACK;
 }
 
+// @impl sock_bind
 sock_err_t sock_bind(sock_t *self, char *hostname, int port, sock_host_t *hosts, int hosts_len) {
   self->binds = (sock_bind_t *) realloc(self->binds, sizeof(sock_bind_t) * (self->binds_len + 1));
   sock_bind_t *sock_bind = &self->binds[self->binds_len];
@@ -369,6 +376,7 @@ sock_err_t sock_bind(sock_t *self, char *hostname, int port, sock_host_t *hosts,
   return SOCK_ERR_OK;
 }
 
+// @impl sock_listen
 sock_err_t sock_listen(sock_t *self) {
   signal(SIGPIPE, SIG_IGN);
   const SSL_METHOD *method = TLS_server_method();
@@ -381,6 +389,7 @@ sock_err_t sock_listen(sock_t *self) {
   return SOCK_ERR_OK;
 }
 
+// @impl sock_bind_listen
 sock_err_t sock_bind_listen(sock_t *self, char *hostname, int port) {
   sock_err_t err = sock_bind(self, hostname, port, NULL, 0);
   if (err != SOCK_ERR_OK) {
@@ -389,6 +398,7 @@ sock_err_t sock_bind_listen(sock_t *self, char *hostname, int port) {
   return sock_listen(self);
 }
 
+// @impl sock_close
 void sock_close(sock_t *self) {
   self->quit = true;
   pthread_join(self->thread, NULL);
