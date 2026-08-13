@@ -243,6 +243,19 @@ void *_sock_client_handle(void *ptr) {
       pthread_exit(0);
     }
   }
+  else {
+    unsigned char peek_byte = 0;
+    ssize_t read = recv(conn->sockfd, &peek_byte, 1, MSG_PEEK);
+    if (read > 0) {
+      // 0x16 = TLS Record Type: Handshake (ClientHello)
+      // Anything < 32 is non-printable ASCII (not valid HTTP method)
+      if (peek_byte == 0x16 || peek_byte < 32) {
+        close(conn->sockfd);
+        free(conn);
+        pthread_exit(0);
+      }
+    }
+  }
   if (conn->sock->fn != NULL) {
     sock_err_t err = conn->sock->fn(conn->sock, conn);
     if (err != SOCK_ERR_OK) {
