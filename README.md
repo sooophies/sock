@@ -1,6 +1,6 @@
-# so/sock
+# sock
 
-An extensible server implementation
+An extensible multi-threaded TCP/TLS socket library
 
 ...
 
